@@ -1757,7 +1757,14 @@ var path = require('path');
 var _sw = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
 var _html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 var _appjs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
-check('sw.js caches v20', _sw.indexOf('bike-maintenance-log-v20') >= 0);
+check('sw.js caches v21', _sw.indexOf('bike-maintenance-log-v21') >= 0);
+check('sw.js activate deletes only this app\'s own caches',
+  _sw.indexOf("k.indexOf(CACHE_PREFIX) === 0 && k !== CACHE") >= 0);
+check('task Delete button is wired to removeTask',
+  _appjs.indexOf("querySelectorAll('[data-del-task]')") >= 0 &&
+  _appjs.indexOf('removeTask(store, tid)') >= 0);
+check('index.html has the persistent storage-warning banner',
+  _html.indexOf('id="storage-warning"') >= 0);
 check('sw.js precaches sw-update.js', _sw.indexOf('sw-update.js') >= 0);
 check('sw.js precaches bike-profile.js', _sw.indexOf('bike-profile.js') >= 0);
 check('index.html has the timeline view', _html.indexOf('id="view-timeline"') >= 0);
@@ -1792,6 +1799,83 @@ check('app.js calls PG_SWUpdate.init', _appjs.indexOf('PG_SWUpdate.init') >= 0);
 check('sw-update.js vendored byte-identical to canonical',
   fs.readFileSync(path.join(__dirname, 'sw-update.js'), 'utf8') ===
   fs.readFileSync(path.join(__dirname, '..', '..', 'sw-update.js'), 'utf8'));
+
+/* --- sweep v2 regressions: corrupt store, quota, dates, import --- */
+(function () {
+  var _origConsoleError = console.error; console.error = function () {};
+  try {
+  function fakeStorage(initial) {
+    var d = Object.assign({}, initial || {});
+    return {
+      _d: d,
+      getItem: function (k) { return k in d ? d[k] : null; },
+      setItem: function (k, v) { d[k] = String(v); },
+      removeItem: function (k) { delete d[k]; }
+    };
+  }
+  var KEY = app.STORAGE_KEY;
+  /* Corrupt JSON: quarantined verbatim, empty store returned, and a
+   * later save overwrites only the main key. */
+  var st = fakeStorage({}); st._d[KEY] = '{not json!!';
+  var loaded = app.loadStore(st);
+  check('corrupt store loads empty instead of crashing',
+    Object.keys(loaded.bikes).length === 0 && loaded.entries.length === 0);
+  check('corrupt raw value is quarantined verbatim',
+    st._d[KEY + '.corrupt'] === '{not json!!');
+  app.saveStore(loaded, st);
+  check('save after quarantine leaves the quarantined copy intact',
+    st._d[KEY + '.corrupt'] === '{not json!!' && JSON.parse(st._d[KEY]).bikes);
+  /* A second, different corrupt value must not overwrite the first. */
+  st._d[KEY] = '{"bikes": [1,2]}';
+  app.loadStore(st);
+  check('second corrupt value gets its own quarantine key',
+    st._d[KEY + '.corrupt'] === '{not json!!' &&
+    Object.keys(st._d).some(function (k) {
+      return k.indexOf(KEY + '.corrupt.') === 0 && st._d[k] === '{"bikes": [1,2]}';
+    }));
+  /* Shaped-but-malformed rows also quarantine. */
+  var st2 = fakeStorage({}); st2._d[KEY] = JSON.stringify({ bikes: { b1: 'oops' }, tasks: {}, entries: [] });
+  app.loadStore(st2);
+  check('malformed bike row quarantines instead of silently wiping',
+    typeof st2._d[KEY + '.corrupt'] === 'string');
+  /* Quota: saveStore reports failure instead of throwing/silence. */
+  var full = fakeStorage({});
+  full.setItem = function () { var e = new Error('quota'); e.name = 'QuotaExceededError'; throw e; };
+  check('saveStore returns false on quota instead of throwing',
+    app.saveStore(app.emptyStore(), full) === false);
+  check('saveStore returns true on success',
+    app.saveStore(app.emptyStore(), fakeStorage({})) === true);
+  /* fmtDate malformed guard. */
+  check('fmtDate prints a real date', app.fmtDate('2026-11-24') === 'Nov 24, 2026');
+  check('fmtDate shows malformed dates raw, never undefined/NaN',
+    app.fmtDate('2026-13-45') === '2026-13-45' && app.fmtDate('garbage') === 'garbage');
+  /* Local dates: an evening instant stays on its local calendar day. */
+  var evening = new Date(2026, 11, 11, 20, 30); /* local construction */
+  check('localDateISO uses the local calendar date',
+    app.localDateISO(evening) === '2026-12-11');
+  check('handoff citation dates use local time, not UTC',
+    app.handoffCitation({
+      sentAt: evening.toISOString(),
+      payload: { treeTitle: 'T', topCause: 'C', test: 'x', fix: 'y', safeToRide: 'yes' }
+    }).indexOf('2026-12-11') >= 0);
+  /* Import entry/expense/ride date validation. */
+  var good = app.sampleStore();
+  var badEntry = JSON.parse(JSON.stringify(good));
+  badEntry.entries[0].date = '2026-13-45';
+  throws('import rejects a malformed entry date', function () { app.validateImport(badEntry); });
+  var badExpense = JSON.parse(JSON.stringify(good));
+  badExpense.expenses = [{ id: 'x1', bike_id: Object.keys(good.bikes)[0], date: 'not-a-date', category: 'other', cost: 1 }];
+  throws('import rejects a malformed expense date', function () { app.validateImport(badExpense); });
+  /* mergeSample deep-copies bikes. */
+  var host = app.emptyStore();
+  var sample = app.sampleStore();
+  app.mergeSample(host, sample);
+  var mergedId = Object.keys(host.bikes)[0];
+  host.bikes[mergedId].name = 'Renamed';
+  check('mergeSample copies bikes by value, not reference',
+    sample.bikes[Object.keys(sample.bikes)[0]].name !== 'Renamed');
+} finally { console.error = _origConsoleError; }
+})();
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

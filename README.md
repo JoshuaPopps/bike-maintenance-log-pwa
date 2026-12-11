@@ -57,6 +57,17 @@ and the two trade one JSON file back and forth.
   also carries the bike's expenses (see below) as its own section,
   with a grand total of services + expenses; the services part of the
   file is unchanged.
+- **Timeline tab** — everything for one bike, in date order: services
+  done, money spent, rides ridden, and the wear milestones coming up.
+  Built from the logbook you already keep — no new entries, no new
+  forms, and it never moves the odometer (a ride never moves it, and
+  neither does this view). Wear milestones show only when they have a
+  real calendar date: tire age (manufacture + 5 years for the annual
+  inspection, + 10 years for replace-by) and time-leg services (last
+  done + the month interval). Mileage-only clocks have no date, so
+  they don't appear here. Filter by bike — the list comes from the
+  shared bike roster, so a bike the logbook doesn't have yet shows an
+  empty timeline, never another bike's events.
 - **Expenses tab** — what you actually spent, per bike, in four
   buckets: Parts, Labor, Service, Other. A logged service already has
   its own cost field — this tab is for the money around it: parts

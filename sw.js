@@ -1,6 +1,7 @@
 /* Bike Maintenance Log service worker — app-shell cache so the logbook
  * works offline in the garage. Version the cache name on release. */
-var CACHE = 'bike-maintenance-log-v20';
+var CACHE = 'bike-maintenance-log-v21';
+var CACHE_PREFIX = 'bike-maintenance-log-';
 var ASSETS = [
   './', './index.html', './styles.css', './app.js', './sw-update.js',
   './bike-profile.js',
@@ -24,7 +25,8 @@ self.addEventListener('message', function (e) {
 self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (k) { return k !== CACHE; })
+      /* Scope to this app's own caches — siblings share the origin. */
+      return Promise.all(keys.filter(function (k) { return k.indexOf(CACHE_PREFIX) === 0 && k !== CACHE; })
         .map(function (k) { return caches.delete(k); }));
     }).then(function () { return self.clients.claim(); })
   );

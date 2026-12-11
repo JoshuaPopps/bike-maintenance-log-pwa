@@ -295,11 +295,12 @@ function applyFactorySchedule(store, bikeId) {
 /* Store                                                               */
 /* ------------------------------------------------------------------ */
 var _memFallback = null;
+var _resolvedStorage = null;
+var _storageIsMemory = false;
+var _loadWarning = null;      /* set when a corrupt store was quarantined */
+var _saveErrorHandler = null; /* UI registers a toast/banner here */
 
-function _storage() {
-  try {
-    if (typeof localStorage !== 'undefined') return localStorage;
-  } catch (e) { /* private mode / non-browser: fall through */ }
+function _memoryStorage() {
   if (!_memFallback) {
     _memFallback = {
       _d: {},
@@ -309,6 +310,25 @@ function _storage() {
     };
   }
   return _memFallback;
+}
+
+function _storage() {
+  if (_resolvedStorage) return _resolvedStorage;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      /* Probe: some private modes expose localStorage but throw on
+       * write. A silent in-memory fallback loses the logbook on
+       * refresh, so the UI warns whenever this is the fallback. */
+      var probe = STORAGE_KEY + '.__probe__';
+      localStorage.setItem(probe, '1');
+      localStorage.removeItem(probe);
+      _resolvedStorage = localStorage;
+      return _resolvedStorage;
+    }
+  } catch (e) { /* private mode / non-browser: fall through */ }
+  _storageIsMemory = true;
+  _resolvedStorage = _memoryStorage();
+  return _resolvedStorage;
 }
 
 function emptyStore() {
@@ -328,24 +348,61 @@ function normalizeBikeTires(b) {
   }
 }
 
-function loadStore() {
-  var raw = _storage().getItem(STORAGE_KEY);
+/* Preserve a corrupt raw value under a quarantine key before falling
+ * back to an empty store — the next save must not be the thing that
+ * destroys the only copy. An existing quarantine holding a different
+ * value is never overwritten; a timestamp suffix is appended. */
+function quarantineCorrupt(storage, raw) {
+  var base = STORAGE_KEY + '.corrupt';
+  var key = base;
+  try {
+    var existing = storage.getItem(key);
+    if (existing != null && existing !== raw) {
+      key = base + '.' + Date.now();
+      var n = 2;
+      while (storage.getItem(key) != null && storage.getItem(key) !== raw) {
+        key = base + '.' + Date.now() + '-' + n; n++;
+      }
+    }
+    if (storage.getItem(key) !== raw) storage.setItem(key, raw);
+  } catch (e) {
+    if (typeof console !== 'undefined' && console.error) {
+      console.error('Bike Maintenance Log: could not quarantine corrupt logbook data.', e);
+    }
+    return null;
+  }
+  return key;
+}
+
+function _isPlainObject(v) {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
+function loadStore(storage) {
+  storage = storage || _storage();
+  var raw = null;
+  try { raw = storage.getItem(STORAGE_KEY); } catch (e) { raw = null; }
   if (!raw) return emptyStore();
   try {
     var data = JSON.parse(raw);
-    if (!data || typeof data !== 'object') return emptyStore();
+    if (!_isPlainObject(data)) throw new Error('stored logbook is not an object');
+    if (data.bikes != null && !_isPlainObject(data.bikes)) throw new Error('stored bikes are malformed');
+    if (data.tasks != null && !_isPlainObject(data.tasks)) throw new Error('stored tasks are malformed');
+    ['entries', 'expenses', 'rides'].forEach(function (k) {
+      if (data[k] != null && !Array.isArray(data[k])) throw new Error('stored ' + k + ' are malformed');
+    });
     data.bikes = data.bikes || {};
     data.tasks = data.tasks || {};
-    /* Logbooks saved before per-position tire dates existed carry
-     * one `tire_made` — that copies to both positions, never an
-     * error. Logbooks from before tire dates at all have no key. */
     Object.keys(data.bikes).forEach(function (id) {
+      if (!_isPlainObject(data.bikes[id])) throw new Error('stored bike "' + id + '" is malformed');
       normalizeBikeTires(data.bikes[id]);
     });
+    Object.keys(data.tasks).forEach(function (id) {
+      if (!_isPlainObject(data.tasks[id])) throw new Error('stored task "' + id + '" is malformed');
+    });
+    /* Logbooks saved before expenses/rides existed have no key at all. */
     data.entries = Array.isArray(data.entries) ? data.entries : [];
-    /* Logbooks saved before expenses existed have no key at all. */
     data.expenses = Array.isArray(data.expenses) ? data.expenses : [];
-    /* Logbooks saved before rides existed have no key at all. */
     data.rides = Array.isArray(data.rides) ? data.rides : [];
     /* Expenses saved before receipt photos existed have no `photo`
      * key — that means "no photo", never an error. */
@@ -355,12 +412,36 @@ function loadStore() {
     });
     return data;
   } catch (e) {
+    var key = quarantineCorrupt(storage, raw);
+    _loadWarning = 'Your saved logbook could not be read, so the app started with an empty one. ' +
+      (key ? 'The unreadable data was preserved under the storage key "' + key + '" — do not clear site data before recovering it.'
+           : 'The unreadable data could not be preserved either — export anything you add now.');
+    if (typeof console !== 'undefined' && console.error) {
+      console.error('Bike Maintenance Log: ' + _loadWarning, e);
+    }
     return emptyStore();
   }
 }
 
-function saveStore(store) {
-  _storage().setItem(STORAGE_KEY, JSON.stringify(store));
+function setSaveErrorHandler(fn) { _saveErrorHandler = fn; }
+
+/* Returns true when the logbook actually landed in storage. On quota
+ * (receipt photos are the usual cause) the in-memory store is kept
+ * and the UI is told, loudly — never a silent failed save. */
+function saveStore(store, storage) {
+  try {
+    (storage || _storage()).setItem(STORAGE_KEY, JSON.stringify(store));
+    return true;
+  } catch (e) {
+    var msg = 'Could not save — device storage is full or unavailable. ' +
+      'Export your logbook now, then remove a receipt photo or old expenses. ' +
+      'Changes since the last successful save will be lost on refresh.';
+    if (typeof console !== 'undefined' && console.error) {
+      console.error('Bike Maintenance Log: ' + msg, e);
+    }
+    if (_saveErrorHandler) _saveErrorHandler(msg);
+    return false;
+  }
 }
 
 function uid(prefix, existing) {
@@ -391,7 +472,14 @@ function esc(s) {
 /* Dates and formatting (local calendar dates, YYYY-MM-DD)            */
 /* ------------------------------------------------------------------ */
 function todayISO() {
-  var d = new Date();
+  return localDateISO(new Date());
+}
+
+/* Local calendar date (YYYY-MM-DD) for a Date — handoff timestamps
+ * are instants, and converting via UTC dates an evening handoff
+ * tomorrow in Phoenix. Throws on an invalid Date. */
+function localDateISO(d) {
+  if (!d || isNaN(d.getTime())) throw new Error('Not a valid date.');
   return fmtISO(d.getFullYear(), d.getMonth() + 1, d.getDate());
 }
 
@@ -426,6 +514,7 @@ function daysBetween(startISO, endISO) {
 
 function fmtDate(dateISO) {
   if (!dateISO) return '';
+  if (!isDateISO(dateISO)) return String(dateISO); /* malformed: show raw, never "undefined NaN" */
   var p = parseISO(dateISO);
   var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
                 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -1769,10 +1858,14 @@ function validateImport(data) {
       throw new Error('Task "' + t.name + '" points at a missing bike.');
   });
   data.entries.forEach(function (e, i) {
+    if (!e || typeof e !== 'object')
+      throw new Error('Entry #' + (i + 1) + ' is not an object.');
     if (!data.bikes[e.bike_id])
       throw new Error('Entry #' + (i + 1) + ' points at a missing bike.');
     if (!data.tasks[e.task_id])
       throw new Error('Entry #' + (i + 1) + ' points at a missing task.');
+    if (!isDateISO(e.date))
+      throw new Error('Entry #' + (i + 1) + ' has a bad date (must be a real YYYY-MM-DD date).');
   });
   /* Expenses are this app's own key — the CLI's data.json never has
    * one, so a missing key is an old logbook, not an error. When
@@ -1791,6 +1884,8 @@ function validateImport(data) {
      * image, and a missing key is an old expense, not an error. */
     if (x.photo != null && !isExpensePhoto(x.photo))
       throw new Error('Expense #' + (i + 1) + ' has a bad receipt photo.');
+    if (x.date != null && !isDateISO(x.date))
+      throw new Error('Expense #' + (i + 1) + ' has a bad date (must be a real YYYY-MM-DD date).');
   });
   /* Rides are this app's own key too — the CLI's data.json never has
    * one, so a missing key is an old logbook, not an error. When
@@ -1803,6 +1898,8 @@ function validateImport(data) {
       throw new Error('Ride #' + (i + 1) + ' points at a missing bike.');
     if (r.miles != null && (isNaN(Number(r.miles)) || Number(r.miles) < 0))
       throw new Error('Ride #' + (i + 1) + ' has bad miles.');
+    if (r.date != null && !isDateISO(r.date))
+      throw new Error('Ride #' + (i + 1) + ' has a bad date (must be a real YYYY-MM-DD date).');
   });
   return { bikes: data.bikes, tasks: data.tasks, entries: data.entries, expenses: expenses, rides: rides };
 }
@@ -1852,11 +1949,14 @@ function sampleStore() {
  * collides with bikes/tasks the user already has. Entries are copied
  * with remapped bike/task references and fresh entry ids. */
 function mergeSample(store, sample) {
+  store.expenses = store.expenses || [];
+  store.rides = store.rides || [];
   var bikeMap = {}, taskMap = {};
   Object.keys(sample.bikes).forEach(function (oldId) {
     var newId = uid('b', store.bikes);
     bikeMap[oldId] = newId;
-    store.bikes[newId] = sample.bikes[oldId];
+    /* Deep copy: merging the same sample twice must not alias bikes. */
+    store.bikes[newId] = JSON.parse(JSON.stringify(sample.bikes[oldId]));
   });
   Object.keys(sample.tasks).forEach(function (oldId) {
     var newId = uid('t', store.tasks);
@@ -2116,7 +2216,7 @@ function handoffCitation(handoff) {
     return out;
   }
   var date = '';
-  try { date = new Date(handoff.sentAt).toISOString().slice(0, 10); } catch (e) { date = handoff.sentAt; }
+  try { date = localDateISO(new Date(handoff.sentAt)); } catch (e) { date = handoff.sentAt; }
   return 'From the Evo Diagnostic, ' + date + ': ' + p.treeTitle + ' — ' + p.topCause +
     '. Test: ' + p.test + '. Fix: ' + p.fix + '. Safe to ride: ' + p.safeToRide + '.';
 }
@@ -2228,6 +2328,20 @@ if (typeof document !== 'undefined') {
     el.className = 'toast show' + (isError ? ' error' : '');
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { el.className = 'toast'; }, 3500);
+  }
+
+  /* Persistent storage warning (corrupt-store quarantine, quota,
+   * private-mode fallback): a banner that stays until reload, plus
+   * a toast — a later success toast must not hide a failed save. */
+  function showStorageWarning(msg) {
+    var box = document.getElementById('storage-warning');
+    if (box) { box.textContent = msg; box.hidden = false; }
+    toast(msg, true);
+  }
+  setSaveErrorHandler(showStorageWarning);
+  if (_loadWarning) showStorageWarning(_loadWarning);
+  if (_storageIsMemory) {
+    showStorageWarning('Storage is unavailable (private mode?) — entries will not survive a refresh. Export your logbook before closing this tab.');
   }
 
   function bikeLabel(b) {
@@ -2419,12 +2533,13 @@ if (typeof document !== 'undefined') {
         if (c.source) html += '<div class="detail">' + esc(c.source) + '</div>';
         html += '</div>';
       });
-      html += '<p class="muted">The tire-age clocks run off the DOT manufacture dates you enter on the ' +
-        'Bikes &amp; Tasks tab — one per position, front and rear, each counted on its own. ' +
-        'No clock for parts with no published interval: drive chain ' +
-        '(the factory tables are belt-drive — add a task from your manual if yours has a chain), ' +
-        'coolant (air-cooled — no cooling system).</p></div>';
+      html += '</div>';
     });
+    html += '<p class="muted">The tire-age clocks run off the DOT manufacture dates you enter on the ' +
+      'Bikes &amp; Tasks tab — one per position, front and rear, each counted on its own. ' +
+      'No clock for parts with no published interval: drive chain ' +
+      '(the factory tables are belt-drive — add a task from your manual if yours has a chain), ' +
+      'coolant (air-cooled — no cooling system).</p>';
     box.innerHTML = html;
     wireLogButtons(box);
   }
@@ -2520,6 +2635,18 @@ if (typeof document !== 'undefined') {
         saveStore(store);
         renderAll();
         toast(position.charAt(0).toUpperCase() + position.slice(1) + ' tire date cleared.');
+      });
+    });
+    box.querySelectorAll('[data-del-task]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var tid = btn.getAttribute('data-del-task');
+        var task = store.tasks[tid];
+        if (!task) return;
+        if (!window.confirm('Delete task "' + task.name + '" and its logged history?')) return;
+        removeTask(store, tid);
+        saveStore(store);
+        renderAll();
+        toast('Task deleted.');
       });
     });
   }
@@ -2814,8 +2941,7 @@ if (typeof document !== 'undefined') {
   /* ---------------------------------------------------------------- */
   function handoffSentDate(handoff) {
     try {
-      var iso = new Date(handoff.sentAt).toISOString().slice(0, 10);
-      return fmtDate(iso);
+      return fmtDate(localDateISO(new Date(handoff.sentAt)));
     } catch (e) { return handoff.sentAt; }
   }
 
@@ -3584,6 +3710,9 @@ if (typeof module !== 'undefined' && module.exports) {
     timelineBikeForRosterKey: timelineBikeForRosterKey,
     timelineRosterName: timelineRosterName,
     validateImport: validateImport, sampleStore: sampleStore,
+    loadStore: loadStore, saveStore: saveStore, fmtDate: fmtDate,
+    todayISO: todayISO, localDateISO: localDateISO,
+    quarantineCorrupt: quarantineCorrupt, STORAGE_KEY: STORAGE_KEY,
     mergeSample: mergeSample,
     addMonths: addMonths, daysBetween: daysBetween,
     COMMON_BIKES: COMMON_BIKES, commonBrands: commonBrands,

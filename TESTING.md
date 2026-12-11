@@ -4,7 +4,7 @@ Tested 2026-11-04; v1.2.0 factory auto-fill tested 2026-11-20. No build step, no
 Test data was throwaway example data — nothing here is anyone's real
 bike or real mileage.
 
-## Core-logic tests — `node test.js` (186 passed, 0 failed)
+## Core-logic tests — `node test.js` (409 passed, 0 failed)
 
 Run from the app directory against Node 24:
 
@@ -41,6 +41,22 @@ Run from the app directory against Node 24:
   its entries at the example bike only, and leaves the real bike's
   history untouched. The merged logbook still validates as
   CLI-shaped.
+- **Service timeline (v20)**: services, expenses, rides, and wear
+  milestones merge into one chronological view, oldest first, with a
+  fixed same-day order (service, expense, ride, wear). Wear
+  milestones are the dated ones only — tire age (manufacture + 5 and
+  + 10 years) and time-leg tasks (last service, or the creation
+  baseline when never logged, + the month interval); mileage-only
+  tasks and untracked clocks make no milestone. Past replace-by and
+  time-leg dates read overdue; a past inspection-start date reads
+  due-soon, never overdue. Summary counts by kind with costs to the
+  cent and ride miles to one decimal. Per-bike filter and all-bikes
+  merge both covered. A roster key resolves only to the bike pinned
+  to it — an unknown key resolves to nothing, never another bike —
+  and a pinned bike takes its name from the shared roster
+  (vendored `bike-profile.js`, byte-identical, read-only in the
+  browser). Building the timeline changes nothing: the store is
+  byte-identical after, and the odometer is untouched.
 
 Two real catches during testing, both fixed before staging:
 
@@ -317,3 +333,29 @@ Rules the implementation holds to:
   asset. A real-browser pass (add an expense, filter, export, check
   the History export's grand total) is still owed before publish.
 - Service-worker cache bumped v12 → v13.
+
+## v19 — ride handoff in, per-position tire dates (Nov 25, 2026)
+
+- The Bike Log now takes a third handoff kind, `ride-to-ride` (HANDOFF-FORMAT.md v1.3):
+  the GPS Speedometer sends one ride — recorded or planned — and the confirm card
+  adds it to the Rides tab. No task, no interval, and the odometer is never touched
+  (the handoff carries no odometer figure; a ride never moves it). A ride with the
+  same date, route, and miles already on the bike warns on the card but still adds
+  on confirm — the same route twice in a day is a real second ride often enough
+  that the receiver must not silently skip it.
+- Tire dates split per position: `tire_made_front` / `tire_made_rear`, one date per
+  position, each clock evaluated on its own (green under 5 years, amber 5–10 with
+  annual professional inspection, red at 10+ replace — same Michelin/Dunlop 5/10
+  rule, and the 6-year car-tire figure appears nowhere, front or rear). The Due tab
+  renders two clocks (19 wear clocks now, was 18); the Bikes & Tasks tab has a
+  date + DOT-code input per position. Old logbooks migrate by copying the single
+  `tire_made` to both positions on load and on import. One date per position only —
+  the app has no per-position tire model.
+- Node tests grew from 344 to 376 (+32): ride-handoff validation (bad date, zero /
+  negative miles, no route, unknown kind value, no ride object), resolve by name
+  and roster pin, preview + add + odometer-unchanged, duplicate flag, planned-ride
+  preview; per-position tire dates (set/clear per position, positions independent,
+  mixed front-ok / rear-overdue bike, 6-year figure absent on both positions,
+  legacy single-date migration via import and addBike, bad front/rear dates
+  rejected, wearClocks 19 with Front and Rear tire age).
+- Service-worker cache bumped v18 → v19.

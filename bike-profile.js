@@ -21,7 +21,10 @@
      memory for the session and never throw.
    - Corrupt stored JSON, or stored JSON that is not an array: fall back to
      the embedded roster in memory and do NOT overwrite the stored value —
-     leave it alone for a human to fix.
+     leave it alone for a human to fix. If a later mutation persists, the
+     corrupt raw value is first quarantined under
+     "pocket-garage-bikes.corrupt" (timestamp suffix if a different
+     quarantine already exists) so it is never silently destroyed.
 
    Seed facts (copied exactly from evo-diagnostic/data.js roster + the carb
    seed; nothing invented): b1 1995 Fat Boy / S&S Super E, main 0.072,
@@ -62,6 +65,7 @@
     var bikes = null;   // in-memory working copy (array of bike records)
     var nextNum = 4;    // next key number to assign
     var loaded = false;
+    var corruptRaw = null; // raw corrupt roster awaiting quarantine on persist
 
     function readRaw(key) {
       if (!store) return { ok: false, value: null };
@@ -73,10 +77,28 @@
       try { store.setItem(key, value); return true; }
       catch (e) { return false; }
     }
+    function quarantineCorrupt() {
+      if (corruptRaw === null || !store) return;
+      var base = STORAGE_KEY + ".corrupt";
+      var existing = readRaw(base);
+      if (!existing.ok || existing.value === null || existing.value === undefined || existing.value === corruptRaw) {
+        if (existing.value !== corruptRaw) writeRaw(base, corruptRaw);
+      } else {
+        var stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+        var key = base + "." + stamp, n = 2, cur = readRaw(key);
+        while (cur.ok && cur.value !== null && cur.value !== corruptRaw) {
+          key = base + "." + stamp + "-" + n++; cur = readRaw(key);
+        }
+        if (cur.value !== corruptRaw) writeRaw(key, corruptRaw);
+      }
+      corruptRaw = null;
+    }
     function persist() {
       // Best effort only: a failed write keeps the in-memory copy and
-      // never throws. Bikes and counter are written together.
+      // never throws. Bikes and counter are written together. A corrupt
+      // stored roster is quarantined before it can be overwritten.
       if (!store) return false;
+      quarantineCorrupt();
       var bikesOk = writeRaw(STORAGE_KEY, JSON.stringify(bikes));
       var counterOk = writeRaw(COUNTER_KEY, String(nextNum));
       return bikesOk && counterOk;
@@ -105,6 +127,7 @@
         // Corrupt or not an array: fall back to the embedded roster in
         // memory and leave the stored value alone for a human to fix.
         bikes = clone(SEED);
+        corruptRaw = String(raw.value);
         nextNum = maxKeyNum(bikes) + 1;
         loaded = true;
         return clone(bikes);

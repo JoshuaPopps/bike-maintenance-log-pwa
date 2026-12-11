@@ -330,3 +330,9 @@ button.quick { padding: 8px 12px; font-size: 0.9rem; min-height: 0; background: 
 .toast.error { border-color: var(--accent); box-shadow: var(--glow); }
 a { color: var(--accent-bright); text-underline-offset: 3px; }
 a:hover { color: var(--ink); }
+
+.storage-warning {
+  border: 1px solid var(--accent); border-radius: 8px;
+  padding: 10px 12px; margin: 12px 0; color: var(--accent-bright, #c9a6ff);
+  background: rgba(157, 107, 255, .12);
+}
