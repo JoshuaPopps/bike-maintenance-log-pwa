@@ -8,10 +8,18 @@
 <meta name="theme-color" content="#070709">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>html{background:#070709}.pg-splash{position:fixed;inset:0;background:#070709;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}</style>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="polish.css">
 </head>
-<body>
+<body data-pg-app="bike-maintenance-log">
+<div class="pg-splash" data-pg-splash aria-hidden="true">
+  <img src="icons/icon-192.png" alt="" width="96" height="96">
+  <div class="pg-splash-name">Bike Maintenance Log</div>
+</div>
+<noscript><style>.pg-splash{display:none}</style></noscript>
+
 <header class="top">
   <p class="eyebrow">shop log &mdash; popps&rsquo;s garage</p>
   <h1>Bike Maintenance Log</h1>
@@ -345,6 +353,8 @@
 <div id="toast" class="toast" role="status"></div>
 <script src="sw-update.js"></script>
 <script src="bike-profile.js"></script>
+<script src="polish.js"></script>
+<script src="bike-hero.js"></script>
 <script src="app.js"></script>
 <script>
   if ('serviceWorker' in navigator) {
