@@ -1,13 +1,13 @@
 /* Bike Maintenance Log service worker — app-shell cache so the logbook
  * works offline in the garage. Version the cache name on release. */
-var CACHE = 'bike-maintenance-log-v28';
+var CACHE = 'bike-maintenance-log-v29';
 var CACHE_PREFIX = 'bike-maintenance-log-';
 var ASSETS = [
   './bike-families.js',
   './bike-art.js',
   './bike-picker.js',
   './polish.css', './polish.js', './bike-hero.js',
-  './', './index.html', './styles.css', './app.js', './sw-update.js',
+  './', './styles.css', './app.js', './sw-update.js',
   './bike-profile.js',
   './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png'
@@ -40,7 +40,9 @@ self.addEventListener('fetch', function (event) {
   if (event.request.method !== 'GET') return;
   event.respondWith(
     caches.match(event.request, { ignoreSearch: true }).then(function (cached) {
-      return cached || fetch(event.request);
+      return cached || fetch(event.request).catch(function () {
+        return event.request.mode === 'navigate' ? caches.match('./', { ignoreSearch: true }) : Response.error();
+      });
     })
   );
 });

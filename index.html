@@ -142,6 +142,8 @@
       <button id="history-export-json-btn" class="primary">Download JSON (this bike)</button>
       <button id="history-export-text-btn" class="secondary">Download text (this bike)</button>
       <button id="history-copy-text-btn" class="secondary">Copy text</button>
+      <button id="history-print-btn" class="secondary">Print service report (PDF)</button>
+      <p class="muted">Print-ready report for a buyer or a shop — your phone's Print &rarr; Save as PDF. Generated on-device from the records above.</p>
     </div>
   </section>
 
@@ -240,8 +242,26 @@
     <p class="muted">No account, no server, no sync. Your logbook lives in this browser's local storage. Back it up with Export — one JSON file.</p>
     <p id="data-counts" class="card"></p>
     <div class="card">
+      <h3>Service bundles — repeat a job in one tap</h3>
+      <p class="muted">A bundle is the set of tasks you did together on your most recent service day for a bike. Save it, then log the whole set again with today&rsquo;s date and odometer. You confirm the list first; nothing auto-logs.</p>
+      <div class="grid">
+        <label>Bike<select id="bundle-bike"></select></label>
+        <label>Bundle name<input type="text" id="bundle-name" placeholder="e.g. Full fluid service"></label>
+      </div>
+      <p id="bundle-preview" class="muted"></p>
+      <button id="bundle-save-btn" class="secondary">Save last service day as bundle</button>
+      <button id="bundle-log-btn" class="primary">Log bundle today</button>
+      <div id="bundle-list"></div>
+    </div>
+    <div class="card">
+      <h3>What this bike actually costs</h3>
+      <p class="muted">Fuel (from Fuel Log, matched by exact bike name) + services + expenses from this log. Per-mile only when there is a real odometer span — never invented.</p>
+      <div class="grid"><label>Bike<select id="cost-bike"></select></label></div>
+      <p id="cost-rollup" class="muted"></p>
+    </div>
+    <div class="card">
       <h3>Export</h3>
-      <p class="muted">This file uses the exact same format as the <a href="https://github.com/JoshuaPopps/bike-maintenance-log">bike-maintenance-log CLI</a>'s <code>data.json</code> — import it there, or import a CLI export here, and the logbook carries over.</p>
+      <p class="muted">This file uses the exact same format as the <a href="https://github.com/JoshuaPopps/bike-maintenance-log-pwa">bike-maintenance-log-pwa</a>'s <code>data.json</code> — import it there, or import a CLI export here, and the logbook carries over.</p>
       <button id="export-btn" class="primary">Download JSON backup</button>
       <button id="copy-export-btn" class="secondary">Copy JSON to clipboard</button>
     </div>
@@ -358,6 +378,7 @@
   <button type="button" class="morebtn" id="nav-more" aria-expanded="false">More</button>
 </nav>
 
+<section id="print-report" aria-hidden="true"></section>
 <div id="toast" class="toast" role="status"></div>
 <script src="sw-update.js"></script>
 <script src="bike-profile.js"></script>

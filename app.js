@@ -686,9 +686,11 @@ function taskStatus(store, bikeId, taskId, asOf) {
      * so that clock could never read ok. Intervals of 1,000 mi or
      * more keep the plain 500-mi window, as before. */
     var soonMiles = Math.min(SOON_MILES, Math.floor(t.every_miles / 2));
+    var proj = left > 0 ? projectedDueDate(store, bikeId, left, asOf) : null;
+    var projText = proj ? ' — about ' + fmtDate(proj.date) + ' at your pace (' + proj.milesPerWeek + ' mi/week, estimate)' : '';
     if (left <= 0) legs.push({ status: 'overdue', text: fmtMiles(-left) + ' overdue' });
-    else if (left <= soonMiles) legs.push({ status: 'due-soon', text: 'due in ' + fmtMiles(left) });
-    else legs.push({ status: 'ok', text: 'due in ' + fmtMiles(left) + ' (@ ' + fmtMiles(dueOdo) + ')' });
+    else if (left <= soonMiles) legs.push({ status: 'due-soon', text: 'due in ' + fmtMiles(left) + projText });
+    else legs.push({ status: 'ok', text: 'due in ' + fmtMiles(left) + ' (@ ' + fmtMiles(dueOdo) + ')' + projText });
   }
   if (t.every_months) {
     var dueDate = addMonths(baseDate, t.every_months);
@@ -2945,6 +2947,7 @@ if (typeof document !== 'undefined') {
     renderExpenses();
     renderRides();
     renderData();
+    if (typeof renderBundlesAndCost === 'function') renderBundlesAndCost();
   }
 
   /* ---------------------------------------------------------------- */
@@ -3391,6 +3394,128 @@ if (typeof document !== 'undefined') {
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   }
 
+
+  /* Dec 20, 2026: bundles + cost rollup + print report (Data/History,
+     behind More/detail — first screens untouched). */
+  var BUNDLE_KEY = 'bike-log-bundles-v1';
+  function loadBundles() {
+    try { return JSON.parse(localStorage.getItem(BUNDLE_KEY) || '[]'); }
+    catch (e) { return []; }
+  }
+  function saveBundles(list) {
+    try { localStorage.setItem(BUNDLE_KEY, JSON.stringify(list)); } catch (e) {}
+  }
+  function fillExtraBikeSelects() {
+    ['bundle-bike', 'cost-bike'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      var keep = el.value;
+      el.innerHTML = Object.keys(store.bikes).sort(function (a, b) {
+        return store.bikes[a].name.localeCompare(store.bikes[b].name);
+      }).map(function (bid) {
+        return '<option value="' + esc(bid) + '">' + esc(store.bikes[bid].name) + '</option>';
+      }).join('');
+      if (keep && store.bikes[keep]) el.value = keep;
+    });
+  }
+  function renderBundlesAndCost() {
+    fillExtraBikeSelects();
+    var bikeId = document.getElementById('bundle-bike') &&
+      document.getElementById('bundle-bike').value;
+    var preview = document.getElementById('bundle-preview');
+    if (preview) {
+      var bundle = bikeId ? lastServiceBundle(store, bikeId) : null;
+      preview.textContent = bundle
+        ? 'Last service day (' + fmtDate(bundle.date) + '): ' +
+          bundle.items.map(function (i) { return i.task; }).join(' + ')
+        : 'No services logged for that bike yet — log one day of work first.';
+    }
+    var listEl = document.getElementById('bundle-list');
+    if (listEl) {
+      var bundles = loadBundles();
+      listEl.innerHTML = bundles.length ? '<ul>' + bundles.map(function (b, i) {
+        return '<li><b>' + esc(b.name) + '</b> — ' +
+          esc(b.items.map(function (x) { return x.task; }).join(' + ')) +
+          ' <button class="mini secondary" data-log-bundle="' + i + '">Log today</button>' +
+          ' <button class="mini danger" data-del-bundle="' + i + '">Delete</button></li>';
+      }).join('') + '</ul>' : '<p class="muted">No saved bundles yet.</p>';
+      listEl.querySelectorAll('[data-log-bundle]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          logBundleUi(loadBundles()[+btn.getAttribute('data-log-bundle')]);
+        });
+      });
+      listEl.querySelectorAll('[data-del-bundle]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var list = loadBundles();
+          list.splice(+btn.getAttribute('data-del-bundle'), 1);
+          saveBundles(list); renderBundlesAndCost(); toast('Bundle deleted.');
+        });
+      });
+    }
+    var costEl = document.getElementById('cost-rollup');
+    var costBike = document.getElementById('cost-bike') &&
+      document.getElementById('cost-bike').value;
+    if (costEl) {
+      if (!costBike) { costEl.textContent = 'Add a bike first.'; }
+      else {
+        var fuelStore = null;
+        try { fuelStore = JSON.parse(localStorage.getItem('fuel-log-v1') || 'null'); } catch (e) {}
+        var r = costRollup(store, costBike, fuelStore);
+        costEl.textContent = 'Total ' + fmtMoney(r.total) +
+          ' (fuel ' + fmtMoney(r.fuel) + (r.fuelMatched ? '' : ' — no Fuel Log bike with this exact name') +
+          ' + services ' + fmtMoney(r.services) +
+          ' + expenses ' + fmtMoney(r.expenses) + ')' +
+          (r.perMile != null ? ' · ' + fmtMoney(r.perMile) + '/mi over ' + fmtMiles(r.miles) : ' · per-mile needs an odometer span') +
+          (r.perMonth != null ? ' · ' + fmtMoney(r.perMonth) + '/mo · ' + fmtMoney(r.perYear) + '/yr' : '') +
+          (r.from ? ' · ' + fmtDate(r.from) + ' to ' + fmtDate(r.to) : '') + '.';
+      }
+    }
+  }
+  function logBundleUi(bundle) {
+    if (!bundle) { toast('No bundle to log yet.', true); return; }
+    var bikeId = document.getElementById('bundle-bike').value || bundle.bike_id;
+    var bike = store.bikes[bikeId];
+    if (!bike) { toast('Pick a bike first.', true); return; }
+    var names = bundle.items.map(function (i) { return i.task; }).join(' + ');
+    if (!window.confirm('Log ' + names + ' for ' + bike.name + ' today at ' +
+        fmtMiles(bike.odometer) + '? Costs/notes repeat from the bundle.')) return;
+    try {
+      var logged = logBundle(store, bundle, { bike_id: bikeId,
+        date: todayISO(), odometer: bike.odometer });
+      saveStore(store); renderAll();
+      toast('Logged ' + logged.length + ' services: ' + names + '.');
+    } catch (e) { toast(e.message, true); }
+  }
+  var bundleSaveBtn = document.getElementById('bundle-save-btn');
+  if (bundleSaveBtn) bundleSaveBtn.addEventListener('click', function () {
+    var bikeId = document.getElementById('bundle-bike').value;
+    var bundle = bikeId ? lastServiceBundle(store, bikeId) : null;
+    if (!bundle) { toast('Log a service day first, then save it as a bundle.', true); return; }
+    var name = document.getElementById('bundle-name').value.trim() ||
+      bundle.items.map(function (i) { return i.task; }).join(' + ');
+    var list = loadBundles();
+    list.push({ name: name, bike_id: bikeId, items: bundle.items });
+    saveBundles(list); renderBundlesAndCost();
+    toast('Bundle saved: ' + name + '.');
+  });
+  var bundleLogBtn = document.getElementById('bundle-log-btn');
+  if (bundleLogBtn) bundleLogBtn.addEventListener('click', function () {
+    var bikeId = document.getElementById('bundle-bike').value;
+    logBundleUi(bikeId ? lastServiceBundle(store, bikeId) : null);
+  });
+  ['bundle-bike', 'cost-bike'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.addEventListener('change', renderBundlesAndCost);
+  });
+  var printBtn = document.getElementById('history-print-btn');
+  if (printBtn) printBtn.addEventListener('click', function () {
+    var bikeId = historyExportBike();
+    if (!bikeId) return;
+    document.getElementById('print-report').innerHTML =
+      serviceReportHtml(store, bikeId);
+    window.print();
+  });
+
   document.getElementById('export-btn').addEventListener('click', function () {
     downloadFile('bike-log-data.json', exportJSON(), 'application/json');
     toast('Backup downloaded.');
@@ -3692,6 +3817,158 @@ if (typeof document !== 'undefined') {
 }
 
 /* Node test hook — the core logic above is pure and dependency-free. */
+
+/* ------------------------------------------------------------------ */
+/* Dec 20, 2026 competitor wins (behind More/detail): service        */
+/* bundles, print-ready report, predictive due date, cost rollup.    */
+/* All pure functions over records the log already holds.            */
+/* ------------------------------------------------------------------ */
+
+/* Riding pace from odometer history already in the log: service
+   entries plus the bike's current reading. Needs a real span
+   (>= 14 days and >= 100 mi) or it returns null — no invented pace. */
+function ridingPace(store, bikeId, asOf) {
+  var b = store.bikes[bikeId];
+  if (!b) return null;
+  var points = store.entries
+    .filter(function (e) { return e.bike_id === bikeId && e.date && e.odometer != null; })
+    .map(function (e) { return { date: e.date, odometer: e.odometer }; });
+  if (b.odometer_date && b.odometer != null)
+    points.push({ date: b.odometer_date, odometer: b.odometer });
+  points.sort(function (a, c) { return a.date < c.date ? -1 : a.date > c.date ? 1 : a.odometer - c.odometer; });
+  if (points.length < 2) return null;
+  var first = points[0], last = points[points.length - 1];
+  var days = daysBetween(first.date, last.date);
+  var miles = last.odometer - first.odometer;
+  if (days < 14 || miles < 100) return null;
+  return { milesPerWeek: Math.round((miles / days) * 7 * 10) / 10,
+    miles: miles, days: days, from: first.date, to: last.date };
+}
+function projectedDueDate(store, bikeId, milesLeft, asOf) {
+  var pace = ridingPace(store, bikeId, asOf);
+  if (!pace || milesLeft == null || milesLeft <= 0) return null;
+  var days = Math.round((milesLeft / pace.milesPerWeek) * 7);
+  var d = new Date((asOf || todayISO()) + 'T12:00:00');
+  d.setDate(d.getDate() + days);
+  return { date: localDateISO(d), milesPerWeek: pace.milesPerWeek, days: days };
+}
+
+/* A bundle is the set of tasks done together on the most recent
+   service day for a bike ("repeat last service"), or a saved copy
+   of one. Prefill/confirm only — logging still goes through
+   logService per task, nothing auto-logs. */
+function lastServiceBundle(store, bikeId) {
+  var entries = store.entries.filter(function (e) { return e.bike_id === bikeId; });
+  if (!entries.length) return null;
+  var latest = entries.map(function (e) { return e.date; }).sort().pop();
+  var day = entries.filter(function (e) { return e.date === latest; });
+  var seen = {}, items = [];
+  day.forEach(function (e) {
+    if (seen[e.task_id] || !store.tasks[e.task_id]) return;
+    seen[e.task_id] = 1;
+    items.push({ task_id: e.task_id, task: store.tasks[e.task_id].name,
+      cost: e.cost == null ? null : e.cost, notes: e.notes || '' });
+  });
+  return items.length ? { bike_id: bikeId, date: latest, items: items } : null;
+}
+function logBundle(store, bundle, fields) {
+  if (!bundle || !bundle.items || !bundle.items.length)
+    throw new Error('Nothing in that bundle.');
+  var logged = [];
+  bundle.items.forEach(function (item) {
+    var r = logService(store, { bike_id: fields.bike_id,
+      task_id: item.task_id, date: fields.date,
+      odometer: fields.odometer, cost: item.cost, notes: item.notes });
+    logged.push(r.entry);
+  });
+  return logged;
+}
+
+/* Print-ready service report (resale / shop hand-over). Pure HTML
+   string; the print stylesheet shows only this section. */
+function serviceReportHtml(store, bikeId) {
+  var data = bikeHistoryExport(store, bikeId);
+  var b = data.bike;
+  var rows = data.services.map(function (s) {
+    return '<tr><td>' + esc(fmtDate(s.date)) + '</td><td>' + esc(s.task) +
+      '</td><td>' + esc(fmtMiles(s.odometer)) + '</td><td>' +
+      (s.cost != null ? esc(fmtMoney(s.cost)) : '—') + '</td><td>' +
+      esc(s.notes || '') + '</td></tr>';
+  }).join('');
+  var expRows = data.expenses.map(function (x) {
+    return '<tr><td>' + esc(fmtDate(x.date)) + '</td><td>' +
+      esc(expenseCategoryLabel(x.category)) + ' — ' + esc(x.description) +
+      '</td><td>' + (x.odometer != null ? esc(fmtMiles(x.odometer)) : '—') +
+      '</td><td>' + esc(fmtMoney(x.cost)) + '</td><td>' +
+      esc(x.notes || '') + '</td></tr>';
+  }).join('');
+  return '<h1>Service report — ' + esc(b.name) + '</h1>' +
+    '<p>' + esc([b.year || '', b.make || '', b.model || ''].join(' ').trim()) +
+    ' · Odometer ' + esc(fmtMiles(b.odometer)) +
+    (b.odometer_date ? ' (as of ' + esc(fmtDate(b.odometer_date)) + ')' : '') +
+    ' · Report generated ' + esc(fmtDate(data.exported)) + '</p>' +
+    '<p>' + data.service_count + ' services · service total ' +
+    esc(fmtMoney(data.total_spent)) + ' · expenses total ' +
+    esc(fmtMoney(data.expenses_total)) + ' · grand total ' +
+    esc(fmtMoney(data.grand_total)) + '</p>' +
+    '<h2>Services (newest first)</h2>' +
+    (rows ? '<table><thead><tr><th>Date</th><th>Service</th><th>Odometer</th><th>Cost</th><th>Notes</th></tr></thead><tbody>' + rows + '</tbody></table>'
+          : '<p>No services logged yet.</p>') +
+    '<h2>Expenses</h2>' +
+    (expRows ? '<table><thead><tr><th>Date</th><th>Expense</th><th>Odometer</th><th>Cost</th><th>Notes</th></tr></thead><tbody>' + expRows + '</tbody></table>'
+             : '<p>No expenses logged.</p>') +
+    '<p>From the owner\'s on-device Pocket Garage Bike Maintenance Log. ' +
+    'Entries are owner-recorded; verify against receipts where it matters.</p>';
+}
+
+/* True cost rollup: fuel (Fuel Log store, matched by exact bike
+   name) + services + expenses from this log. Per-mile uses the
+   fuel log's odometer span when matched, else this log's entry
+   span; no span, no per-mile figure — never invented. */
+function costRollup(store, bikeId, fuelStore) {
+  var b = store.bikes[bikeId];
+  if (!b) throw new Error('Pick a bike first.');
+  var services = historyTotal(historyEntries(store, bikeId, null));
+  var expenses = expenseTotal(expensesForBike(store, bikeId, null));
+  var fuel = 0, fuelMiles = 0, fuelMatched = false, dates = [];
+  historyEntries(store, bikeId, null).forEach(function (e) { dates.push(e.date); });
+  expensesForBike(store, bikeId, null).forEach(function (x) { dates.push(x.date); });
+  if (fuelStore && fuelStore.fillups) {
+    var norm = function (s) { return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim(); };
+    var fuelKeys = Object.keys(fuelStore.bikes || {}).filter(function (k) {
+      var fb = fuelStore.bikes[k];
+      return fb && norm(fb.name) === norm(b.name);
+    });
+    if (fuelKeys.length) {
+      fuelMatched = true;
+      var fills = fuelStore.fillups.filter(function (f) {
+        return fuelKeys.indexOf(f.bike_key) >= 0;
+      }).sort(function (a, c) { return a.odometer - c.odometer; });
+      fills.forEach(function (f) {
+        fuel += Number(f.total != null ? f.total : f.gallons * f.price_per_gal) || 0;
+        if (f.date) dates.push(f.date);
+      });
+      if (fills.length > 1)
+        fuelMiles = fills[fills.length - 1].odometer - fills[0].odometer;
+    }
+  }
+  fuel = Math.round(fuel * 100) / 100;
+  var total = Math.round((fuel + services + expenses) * 100) / 100;
+  var entryMiles = 0;
+  var odos = historyEntries(store, bikeId, null).map(function (e) { return e.odometer; });
+  if (odos.length > 1) entryMiles = Math.max.apply(null, odos) - Math.min.apply(null, odos);
+  var miles = fuelMiles > 0 ? fuelMiles : entryMiles;
+  dates = dates.filter(Boolean).sort();
+  var months = dates.length > 1
+    ? Math.max(1, daysBetween(dates[0], dates[dates.length - 1]) / 30.44) : null;
+  return { fuel: fuel, services: services, expenses: expenses, total: total,
+    fuelMatched: fuelMatched, miles: miles,
+    perMile: miles > 0 ? Math.round((total / miles) * 1000) / 1000 : null,
+    perMonth: months ? Math.round((total / months) * 100) / 100 : null,
+    perYear: months ? Math.round((total / months * 12) * 100) / 100 : null,
+    from: dates[0] || null, to: dates[dates.length - 1] || null };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   var BikeProfileModule = null;
   try { BikeProfileModule = require('./bike-profile.js'); } catch (e) { BikeProfileModule = null; }
@@ -3722,6 +3999,9 @@ if (typeof module !== 'undefined' && module.exports) {
     timelineBikeForRosterKey: timelineBikeForRosterKey,
     timelineRosterName: timelineRosterName,
     validateImport: validateImport, sampleStore: sampleStore,
+    ridingPace: ridingPace, projectedDueDate: projectedDueDate,
+    lastServiceBundle: lastServiceBundle, logBundle: logBundle,
+    serviceReportHtml: serviceReportHtml, costRollup: costRollup,
     loadStore: loadStore, saveStore: saveStore, fmtDate: fmtDate,
     todayISO: todayISO, localDateISO: localDateISO,
     quarantineCorrupt: quarantineCorrupt, STORAGE_KEY: STORAGE_KEY,

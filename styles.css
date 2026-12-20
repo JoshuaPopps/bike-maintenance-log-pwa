@@ -361,3 +361,13 @@ a:hover { color: var(--ink); }
 
 /* Onboarding: empty selects stay out of the way. */
 label[hidden] { display: none !important; }
+
+/* Print-ready service report: screen-hidden, print shows only it. */
+#print-report{display:none}
+@media print{
+  body>*{display:none!important}
+  #print-report{display:block!important;color:#000;background:#fff;font-family:Georgia,serif;padding:24px}
+  #print-report h1{font-size:22px}#print-report h2{font-size:16px;margin-top:20px}
+  #print-report table{border-collapse:collapse;width:100%}
+  #print-report th,#print-report td{border-bottom:1px solid #999;padding:6px;text-align:left;font-size:12px}
+}

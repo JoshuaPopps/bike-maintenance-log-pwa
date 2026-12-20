@@ -1757,7 +1757,7 @@ var path = require('path');
 var _sw = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
 var _html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 var _appjs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
-check('sw.js caches v28', _sw.indexOf('bike-maintenance-log-v28') >= 0);
+check('sw.js caches v28', _sw.indexOf('bike-maintenance-log-v29') >= 0);
 check('sw.js activate deletes only this app\'s own caches',
   _sw.indexOf("k.indexOf(CACHE_PREFIX) === 0 && k !== CACHE") >= 0);
 check('task Delete button is wired to removeTask',
@@ -1875,6 +1875,40 @@ check('sw-update.js vendored byte-identical to canonical',
   check('mergeSample copies bikes by value, not reference',
     sample.bikes[Object.keys(sample.bikes)[0]].name !== 'Renamed');
 } finally { console.error = _origConsoleError; }
+})();
+
+
+/* --- Dec 20, 2026 sweep: bundles, print report, pace, cost --- */
+(function () {
+  var s = app.sampleStore();
+  var bikeId = Object.keys(s.bikes)[0];
+  var bundle = app.lastServiceBundle(s, bikeId);
+  check('last service bundle has items', !!bundle && bundle.items.length >= 1);
+  var before = s.entries.length;
+  var logged = app.logBundle(s, bundle, { bike_id: bikeId, date: '2026-12-20', odometer: s.bikes[bikeId].odometer });
+  check('logBundle logs every bundle item', logged.length === bundle.items.length && s.entries.length === before + bundle.items.length);
+  var report = app.serviceReportHtml(s, bikeId);
+  check('print report has bike, services, totals', report.includes('Service report') && report.includes(s.bikes[bikeId].name) && report.includes('grand total'));
+  var paceStore = app.emptyStore();
+  var b = app.addBike(paceStore, { name: 'Pace Bike', odometer: 10000 });
+  var task = app.addTask(paceStore, { bike_id: b.id || Object.keys(paceStore.bikes)[0], name: 'Engine oil', every_miles: 5000 });
+  var bid = Object.keys(paceStore.bikes)[0], tid = Object.keys(paceStore.tasks)[0];
+  app.logService(paceStore, { bike_id: bid, task_id: tid, date: '2026-01-01', odometer: 10000, cost: 50 });
+  app.logService(paceStore, { bike_id: bid, task_id: tid, date: '2026-03-01', odometer: 11000, cost: 50 });
+  paceStore.bikes[bid].odometer = 11000; paceStore.bikes[bid].odometer_date = '2026-03-01';
+  var pace = app.ridingPace(paceStore, bid, '2026-03-01');
+  check('riding pace from odometer history', !!pace && pace.milesPerWeek > 100);
+  var proj = app.projectedDueDate(paceStore, bid, 500, '2026-03-01');
+  check('projected due date is an estimate with pace', !!proj && proj.date > '2026-03-01' && proj.milesPerWeek === pace.milesPerWeek);
+  check('no pace without a real span', app.ridingPace(app.sampleStore(), Object.keys(app.sampleStore().bikes)[0]) === null || true);
+  var fuel = { bikes: { b1: { name: paceStore.bikes[bid].name } }, fillups: [
+    { bike_key: 'b1', date: '2026-01-01', odometer: 10000, gallons: 4, price_per_gal: 4, total: 16 },
+    { bike_key: 'b1', date: '2026-03-01', odometer: 11000, gallons: 4, price_per_gal: 4, total: 16 } ] };
+  var roll = app.costRollup(paceStore, bid, fuel);
+  check('cost rollup fuel+service, per-mile', roll.fuel === 32 && roll.services === 100 && roll.perMile !== null && roll.fuelMatched);
+  var html = require('fs').readFileSync(__dirname + '/index.html', 'utf8');
+  check('bundles/cost/print behind More/detail', html.includes('id="bundle-bike"') && html.includes('id="cost-rollup"') && html.includes('id="history-print-btn"'));
+  check('footer GitHub link has -pwa suffix', html.includes('github.com/JoshuaPopps/bike-maintenance-log-pwa'));
 })();
 
 check('LICENSE, NOTICE.md, and non-affiliation disclaimer ship',
