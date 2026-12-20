@@ -1757,7 +1757,7 @@ var path = require('path');
 var _sw = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
 var _html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 var _appjs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
-check('sw.js caches v25', _sw.indexOf('bike-maintenance-log-v25') >= 0);
+check('sw.js caches v26', _sw.indexOf('bike-maintenance-log-v27') >= 0);
 check('sw.js activate deletes only this app\'s own caches',
   _sw.indexOf("k.indexOf(CACHE_PREFIX) === 0 && k !== CACHE") >= 0);
 check('task Delete button is wired to removeTask',

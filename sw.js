@@ -1,8 +1,11 @@
 /* Bike Maintenance Log service worker — app-shell cache so the logbook
  * works offline in the garage. Version the cache name on release. */
-var CACHE = 'bike-maintenance-log-v25';
+var CACHE = 'bike-maintenance-log-v27';
 var CACHE_PREFIX = 'bike-maintenance-log-';
 var ASSETS = [
+  './bike-families.js',
+  './bike-art.js',
+  './bike-picker.js',
   './polish.css', './polish.js', './bike-hero.js',
   './', './index.html', './styles.css', './app.js', './sw-update.js',
   './bike-profile.js',
