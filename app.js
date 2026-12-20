@@ -1218,7 +1218,7 @@ function bikeHistoryText(store, bikeId) {
 }
 
 /* Download filename for a per-bike history export, slugged from the
- * bike name: "Example 1995 Softail" -> bike-log-example-1995-softail-history.json */
+ * bike name: "1995 Harley-Davidson Fat Boy (demo)" -> bike-log-1995-harley-davidson-fat-boy-demo-history.json */
 function historyExportFilename(bikeName, ext) {
   var slug = String(bikeName || 'bike').toLowerCase()
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'bike';
@@ -1483,7 +1483,7 @@ function bikeExpensesText(store, bikeId) {
 }
 
 /* Download filename for a per-bike expenses export, slugged from the
- * bike name: "Example 1995 Softail" -> bike-log-example-1995-softail-expenses.json */
+ * bike name: "1995 Harley-Davidson Fat Boy (demo)" -> bike-log-1995-harley-davidson-fat-boy-demo-expenses.json */
 function expenseExportFilename(bikeName, ext) {
   var slug = String(bikeName || 'bike').toLowerCase()
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'bike';
@@ -1621,7 +1621,7 @@ function bikeRidesText(store, bikeId) {
 }
 
 /* Download filename for a per-bike rides export, slugged from the
- * bike name: "Example 1995 Softail" -> bike-log-example-1995-softail-rides.json */
+ * bike name: "1995 Harley-Davidson Fat Boy (demo)" -> bike-log-1995-harley-davidson-fat-boy-demo-rides.json */
 function rideExportFilename(bikeName, ext) {
   var slug = String(bikeName || 'bike').toLowerCase()
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'bike';
@@ -1916,7 +1916,7 @@ function sampleStore() {
   var store = emptyStore();
   var now = todayISO();
   var bike = addBike(store, {
-    name: 'Example 1995 Softail', year: '1995',
+    name: '1995 Harley-Davidson Fat Boy (demo)', year: '1995',
     make: 'Harley-Davidson', model: 'Fat Boy', odometer: '42300'
   });
   var bid = Object.keys(store.bikes)[0];
@@ -2464,10 +2464,22 @@ if (typeof document !== 'undefined') {
   function renderDue() {
     var bikeId = document.getElementById('due-bike').value || null;
     var box = document.getElementById('due-list');
+    var onboard = document.getElementById('onboard');
+    var logForm = document.getElementById('log-form');
+    var logHead = document.getElementById('log-head');
+    var bikeLabel = document.getElementById('due-bike-label');
     if (!Object.keys(store.bikes).length) {
-      box.innerHTML = '<p class="card">No bikes yet — add one on the <b>Bikes &amp; Tasks</b> tab.</p>';
+      if (onboard) onboard.hidden = false;
+      if (bikeLabel) bikeLabel.hidden = true;
+      if (logForm) logForm.hidden = true;
+      if (logHead) logHead.hidden = true;
+      box.innerHTML = '';
       return;
     }
+    if (onboard) onboard.hidden = true;
+    if (bikeLabel) bikeLabel.hidden = false;
+    if (logForm) logForm.hidden = false;
+    if (logHead) logHead.hidden = false;
     var rows = dueRows(store, bikeId, todayISO());
     if (!rows.length) {
       box.innerHTML = '<p class="card">No tasks yet — add one on the <b>Bikes &amp; Tasks</b> tab.</p>';
@@ -3637,11 +3649,11 @@ if (typeof document !== 'undefined') {
 
   document.getElementById('sample-btn').addEventListener('click', function () {
     if (Object.keys(store.bikes).length &&
-        !window.confirm('Load example data on top of your current logbook? (It adds an example bike; your bikes stay.)')) return;
+        !window.confirm('Load the demo Fat Boy on top of your current logbook? (Your bikes stay.)')) return;
     mergeSample(store, sampleStore());
     saveStore(store);
     renderAll();
-    toast('Example logbook loaded.');
+    toast('Demo Fat Boy loaded — delete it any time from Bikes & Tasks.');
   });
 
   document.getElementById('clear-btn').addEventListener('click', function () {

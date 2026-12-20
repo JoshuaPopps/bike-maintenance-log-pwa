@@ -191,7 +191,7 @@ with DOT 3/4** (§1, p.1-42; part nos. 99902-77 / 99901-77).
 ## Tests
 
 ```bash
-node test.js   # core logic: 186 checks, no dependencies
+node test.js   # core logic: 427 checks, no dependencies
 ```
 
 The core logic (due math, odometer rules, import validation, sample
@@ -211,3 +211,7 @@ directly. The UI itself was smoke-tested in jsdom against the real
   their own phone after approval.
 - The app itself is plain ES5-era JavaScript and CSS with no build
   step, written to run in any modern mobile browser.
+
+## Disclaimer
+
+Independent project. Not affiliated with or endorsed by Harley-Davidson, S&S Cycle, Keihin, or Clymer. All trademarks belong to their owners.

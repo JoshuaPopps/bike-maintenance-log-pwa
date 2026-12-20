@@ -10,7 +10,7 @@
      never overwritten and seed bikes are never merged back in.
    - NEVER guess a bike: no silent defaults, no invented bikes, no merging.
    - Keys are stable and never reused: new bikes get the next free key in
-     sequence (b4, b5, ...). A deleted key stays spent, so old handoffs and
+     sequence (b4, b5, ...; b2/b3 stay spent from the old seed). A deleted key stays spent, so old handoffs and
      records keep resolving. The high-water mark lives under
      "pocket-garage-bikes-next" (a second key; the bikes array itself is
      always just the array of bike records).
@@ -26,11 +26,14 @@
      "pocket-garage-bikes.corrupt" (timestamp suffix if a different
      quarantine already exists) so it is never silently destroyed.
 
-   Seed facts (copied exactly from evo-diagnostic/data.js roster + the carb
-   seed; nothing invented): b1 1995 Fat Boy / S&S Super E, main 0.072,
-   intermediate 0.0295, mixture 1-1/4 turns out. b2 1990 Softail / Keihin
-   CV40, main 185, pilot 45, float 0.413-0.453 in. b3 1947 Knucklehead /
-   Linkert M74B — jetting NOT published, so carbFacts is empty, never guessed.
+   Seed (Dec 20, 2026): ONE demo bike only — a generic
+   1995 Harley-Davidson Fat Boy, clearly labelled demo, removable, with
+   no personal/roster specifics. Carb facts are the published factory
+   CV40 baseline for the Evo Softail platform (49-state main 170, pilot
+   42, float 0.413-0.453 in — Softail Service Manual #99482-98, Sec. 4,
+   the same table the Carb Tune Journal cites). Keys b2/b3 belonged to
+   the old multi-bike seed and stay spent: the counter never drops
+   below 4, so a new bike is never handed an old demo's key.
 */
 (function (root) {
   "use strict";
@@ -39,12 +42,9 @@
   var COUNTER_KEY = "pocket-garage-bikes-next";
 
   var SEED = [
-    { key: "b1", name: "1995 Fat Boy", year: 1995, model: "Fat Boy", carb: "S&S Super E",
-      carbFacts: { mainJet: "0.072", intermediateJet: "0.0295", mixtureScrew: "1-1/4 turns out" }, notes: "" },
-    { key: "b2", name: "1990 Softail", year: 1990, model: "Softail", carb: "Keihin CV40",
-      carbFacts: { mainJet: "185", pilotJet: "45", floatHeight: "0.413-0.453 in" }, notes: "" },
-    { key: "b3", name: "1947 Knucklehead", year: 1947, model: "Knucklehead", carb: "Linkert M74B",
-      carbFacts: {}, notes: "" }
+    { key: "b1", name: "1995 Harley-Davidson Fat Boy (demo)", year: 1995, model: "Fat Boy", carb: "Keihin CV40",
+      carbFacts: { mainJet: "170", pilotJet: "42", floatHeight: "0.413-0.453 in" },
+      notes: "Demo bike — delete it and add your own.", demo: true }
   ];
 
   function clone(v) { return JSON.parse(JSON.stringify(v)); }
@@ -109,14 +109,14 @@
       if (!raw.ok) {
         // No adapter, or the adapter throws on read: memory mode.
         bikes = clone(SEED);
-        nextNum = maxKeyNum(bikes) + 1;
+        nextNum = Math.max(4, maxKeyNum(bikes) + 1);
         loaded = true;
         return clone(bikes);
       }
       if (raw.value === null || raw.value === undefined || raw.value === "") {
         // First run: seed, and only now.
         bikes = clone(SEED);
-        nextNum = maxKeyNum(bikes) + 1;
+        nextNum = Math.max(4, maxKeyNum(bikes) + 1);
         loaded = true;
         persist();
         return clone(bikes);
@@ -128,7 +128,7 @@
         // memory and leave the stored value alone for a human to fix.
         bikes = clone(SEED);
         corruptRaw = String(raw.value);
-        nextNum = maxKeyNum(bikes) + 1;
+        nextNum = Math.max(4, maxKeyNum(bikes) + 1);
         loaded = true;
         return clone(bikes);
       }

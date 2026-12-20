@@ -216,7 +216,7 @@ check('daysBetween counts backward as negative', app.daysBetween('2026-11-04', '
   check('merge adds the example bike alongside the real one',
     merged.bikes === 1 && Object.keys(s.bikes).length === 2);
   var exampleBid = Object.keys(s.bikes).filter(function (id) {
-    return s.bikes[id].name === 'Example 1995 Softail';
+    return s.bikes[id].name === '1995 Harley-Davidson Fat Boy (demo)';
   })[0];
   check('example bike kept its own id', !!exampleBid && exampleBid !== r.bid);
   var exampleEntries = s.entries.filter(function (e) { return e.bike_id === exampleBid; });
@@ -917,7 +917,7 @@ var TINY_JPEG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////
   var bid = Object.keys(s.bikes)[0];
   var data = app.bikeHistoryExport(s, bid);
   check('history export names the bike',
-    data.bike.name === 'Example 1995 Softail' && data.bike.year === 1995);
+    data.bike.name === '1995 Harley-Davidson Fat Boy (demo)' && data.bike.year === 1995);
   check('history export has 3 services, newest first',
     data.services.length === 3 && data.services[0].task === 'Primary fluid');
   check('history export totals $78.50',
@@ -959,7 +959,7 @@ var TINY_JPEG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////
   var bid = Object.keys(s.bikes)[0];
   var text = app.bikeHistoryText(s, bid);
   check('text export names the bike and its spec',
-    text.indexOf('Example 1995 Softail') >= 0 && text.indexOf('Fat Boy') >= 0);
+    text.indexOf('1995 Harley-Davidson Fat Boy (demo)') >= 0 && text.indexOf('Fat Boy') >= 0);
   check('text export lists services newest first with date, task, mileage, cost',
     text.indexOf('Primary fluid @ 41,300 mi — $18.00') >= 0);
   check('text export shows the total and the service count',
@@ -982,7 +982,7 @@ var TINY_JPEG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////
     text.indexOf('No services logged yet for this bike.') >= 0);
 })();
 check('history filename slugs the bike name',
-  app.historyExportFilename('Example 1995 Softail', 'json') === 'bike-log-example-1995-softail-history.json');
+  app.historyExportFilename('1995 Harley-Davidson Fat Boy (demo)', 'json') === 'bike-log-1995-harley-davidson-fat-boy-demo-history.json');
 check('history filename handles odd characters',
   app.historyExportFilename("Josh's Fat Boy!", 'txt') === 'bike-log-josh-s-fat-boy-history.txt');
 check('history filename falls back to bike for an empty name',
@@ -1406,7 +1406,7 @@ function expenseStore() {
     app.bikeExpensesText(s2, r2.bid).indexOf('No expenses logged yet for this bike.') >= 0);
 })();
 check('expenses filename slugs the bike name',
-  app.expenseExportFilename('Example 1995 Softail', 'json') === 'bike-log-example-1995-softail-expenses.json');
+  app.expenseExportFilename('1995 Harley-Davidson Fat Boy (demo)', 'json') === 'bike-log-1995-harley-davidson-fat-boy-demo-expenses.json');
 check('expenses filename handles odd characters',
   app.expenseExportFilename("Josh's Fat Boy!", 'txt') === 'bike-log-josh-s-fat-boy-expenses.txt');
 (function () {
@@ -1448,7 +1448,7 @@ check('expenses filename handles odd characters',
   }];
   app.mergeSample(s, sample);
   var exampleBid = Object.keys(s.bikes).filter(function (id) {
-    return s.bikes[id].name === 'Example 1995 Softail';
+    return s.bikes[id].name === '1995 Harley-Davidson Fat Boy (demo)';
   })[0];
   check('merged sample expense lands on the example bike with a fresh id',
     s.expenses.length === 1 && s.expenses[0].bike_id === exampleBid &&
@@ -1589,7 +1589,7 @@ function rideStore() {
     app.bikeRidesText(s2, r2.bid).indexOf('No rides logged yet for this bike.') >= 0);
 })();
 check('rides filename slugs the bike name',
-  app.rideExportFilename('Example 1995 Softail', 'json') === 'bike-log-example-1995-softail-rides.json');
+  app.rideExportFilename('1995 Harley-Davidson Fat Boy (demo)', 'json') === 'bike-log-1995-harley-davidson-fat-boy-demo-rides.json');
 check('rides filename handles odd characters',
   app.rideExportFilename("Josh's Fat Boy!", 'txt') === 'bike-log-josh-s-fat-boy-rides.txt');
 (function () {
@@ -1626,7 +1626,7 @@ check('rides filename handles odd characters',
   }];
   app.mergeSample(s, sample);
   var exampleBid = Object.keys(s.bikes).filter(function (id) {
-    return s.bikes[id].name === 'Example 1995 Softail';
+    return s.bikes[id].name === '1995 Harley-Davidson Fat Boy (demo)';
   })[0];
   check('merged sample ride lands on the example bike with a fresh id',
     s.rides.length === 1 && s.rides[0].bike_id === exampleBid &&
@@ -1733,8 +1733,8 @@ check('rides filename handles odd characters',
   /* Shared-roster resolution. */
   var roster = app.BikeProfile ? app.BikeProfile.create(null).load() : [];
   check('bike-profile module vendored and readable in Node',
-    Array.isArray(roster) && roster.length === 3 && roster[0].key === 'b1' &&
-    roster[0].name === '1995 Fat Boy');
+    Array.isArray(roster) && roster.length === 1 && roster[0].key === 'b1' &&
+    roster[0].name === '1995 Harley-Davidson Fat Boy (demo)');
   app.pinPocketRosterKey(f.store, 'b1', f.bid);
   check('timeline resolves a roster key to the pinned bike',
     app.timelineBikeForRosterKey(f.store, 'b1') === f.bid);
@@ -1744,7 +1744,7 @@ check('rides filename handles odd characters',
     app.timelineBikeForRosterKey(f.store, '  ');
   });
   check('timeline roster name is canonical for a pinned bike',
-    app.timelineRosterName(roster, f.store.bikes[f.bid]) === '1995 Fat Boy');
+    app.timelineRosterName(roster, f.store.bikes[f.bid]) === '1995 Harley-Davidson Fat Boy (demo)');
   check('timeline unpinned bike keeps its logbook name',
     app.timelineRosterName(roster, f.store.bikes[bid2]) === 'Knucklehead');
   check('timeline roster without the key keeps the logbook name',
@@ -1757,7 +1757,7 @@ var path = require('path');
 var _sw = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
 var _html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 var _appjs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
-check('sw.js caches v21', _sw.indexOf('bike-maintenance-log-v21') >= 0);
+check('sw.js caches v23', _sw.indexOf('bike-maintenance-log-v23') >= 0);
 check('sw.js activate deletes only this app\'s own caches',
   _sw.indexOf("k.indexOf(CACHE_PREFIX) === 0 && k !== CACHE") >= 0);
 check('task Delete button is wired to removeTask',
@@ -1877,5 +1877,10 @@ check('sw-update.js vendored byte-identical to canonical',
 } finally { console.error = _origConsoleError; }
 })();
 
+check('LICENSE, NOTICE.md, and non-affiliation disclaimer ship',
+  require('fs').readFileSync(__dirname + '/LICENSE', 'utf8').indexOf('MIT License') === 0 &&
+  require('fs').readFileSync(__dirname + '/NOTICE.md', 'utf8').indexOf('SIL Open Font License 1.1') >= 0 &&
+  require('fs').readFileSync(__dirname + '/index.html', 'utf8')
+    .indexOf('Not affiliated with or endorsed by Harley-Davidson') >= 0);
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

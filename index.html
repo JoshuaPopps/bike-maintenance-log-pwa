@@ -9,9 +9,6 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@400;500;600;700&family=UnifrakturCook:wght@700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -27,13 +24,23 @@
   <section id="view-due" class="view active">
     <div id="handoff-box"></div>
     <div id="reminders"></div>
-    <label>Bike
+    <label id="due-bike-label">Bike
       <select id="due-bike"></select>
     </label>
+
+    <div class="onboard" id="onboard" hidden>
+      <h2>Start with your bike</h2>
+      <p>Add your bike and this page shows what service is due, and when. Factory intervals fill in for common Evos &mdash; every one names its manual.</p>
+      <div class="onboard-btns">
+        <button type="button" class="primary" id="onboard-add">Add my bike</button>
+        <button type="button" class="secondary" id="onboard-demo">Try the demo Fat Boy first</button>
+      </div>
+      <p class="muted">The demo is a generic 1995 Harley-Davidson Fat Boy. Delete it whenever you like.</p>
+    </div>
     <div id="due-list"></div>
     <div id="wear-clocks"></div>
 
-    <h2>Log a service</h2>
+    <h2 id="log-head">Log a service</h2>
     <form id="log-form" class="card">
       <div class="grid">
         <label>Bike<select id="log-bike" required></select></label>
@@ -69,7 +76,7 @@
       <p class="muted">Picking a model fills in the make, model, and name below — edit anything. Or just type the make and model yourself; anything not listed works the same way.</p>
       <p id="bike-schedule-hint" class="muted"></p>
       <div class="grid">
-        <label>Name<input type="text" id="bike-name" required placeholder="e.g. Example 1995 Softail"></label>
+        <label>Name<input type="text" id="bike-name" required placeholder="e.g. 1995 Fat Boy"></label>
         <label>Year<input type="text" id="bike-year" inputmode="numeric" placeholder="1995"></label>
         <label>Make<input type="text" id="bike-make" placeholder="Harley-Davidson"></label>
         <label>Model<input type="text" id="bike-model" placeholder="Fat Boy"></label>
@@ -237,8 +244,8 @@
     </div>
     <div class="card">
       <h3>Try it out</h3>
-      <p class="muted">Loads an example logbook (example bike) so you can see the OVERDUE / DUE SOON / ok badges before entering your own bike. The example intervals follow the 1997–98 Softail factory service manual — see the Reference tab.</p>
-      <button id="sample-btn" class="secondary">Load example data</button>
+      <p class="muted">Loads the demo logbook (1995 Harley-Davidson Fat Boy, labelled demo, removable) so you can see the OVERDUE / DUE SOON / ok badges before entering your own bike. The example intervals follow the 1997–98 Softail factory service manual — see the Reference tab.</p>
+      <button id="sample-btn" class="secondary">Load the demo Fat Boy</button>
       <button id="clear-btn" class="danger">Delete everything</button>
     </div>
   </section>
@@ -327,11 +334,12 @@
   <button class="navbtn active" data-view="due">Due</button>
   <button class="navbtn" data-view="bikes">Bikes &amp; Tasks</button>
   <button class="navbtn" data-view="history">History</button>
-  <button class="navbtn" data-view="timeline">Timeline</button>
-  <button class="navbtn" data-view="expenses">Expenses</button>
-  <button class="navbtn" data-view="rides">Rides</button>
-  <button class="navbtn" data-view="data">Data</button>
-  <button class="navbtn" data-view="reference">Reference</button>
+  <button class="nav-secondary navbtn" data-view="timeline">Timeline</button>
+  <button class="nav-secondary navbtn" data-view="expenses">Expenses</button>
+  <button class="nav-secondary navbtn" data-view="rides">Rides</button>
+  <button class="nav-secondary navbtn" data-view="data">Data</button>
+  <button class="nav-secondary navbtn" data-view="reference">Reference</button>
+  <button type="button" class="morebtn" id="nav-more" aria-expanded="false">More</button>
 </nav>
 
 <div id="toast" class="toast" role="status"></div>
@@ -345,5 +353,48 @@
     });
   }
 </script>
+
+<script>
+/* More-nav: secondary tabs behind one More button. Picking one closes
+   the row and the More button carries its name, so you can always see
+   where you are. No tab or view is removed. */
+(function () {
+  var nav = document.querySelector('.bottomnav, .nav');
+  var more = document.getElementById('nav-more');
+  if (!nav || !more) return;
+  function sync() {
+    var active = nav.querySelector('.nav-secondary.active');
+    more.textContent = active ? 'More \u00b7 ' + active.textContent.trim() : 'More';
+    more.classList.toggle('active', !!active);
+    more.setAttribute('aria-expanded', nav.classList.contains('more-open') ? 'true' : 'false');
+  }
+  more.addEventListener('click', function () {
+    nav.classList.toggle('more-open'); sync();
+  });
+  nav.querySelectorAll('button:not(#nav-more)').forEach(function (b) {
+    b.addEventListener('click', function () {
+      nav.classList.remove('more-open');
+      setTimeout(sync, 0);
+    });
+  });
+  sync();
+})();
+</script>
+
+<script>
+(function () {
+  var add = document.getElementById('onboard-add');
+  var demo = document.getElementById('onboard-demo');
+  if (add) add.addEventListener('click', function () {
+    document.querySelector('[data-view="bikes"]').click();
+    var name = document.getElementById('bike-name');
+    if (name) name.focus();
+  });
+  if (demo) demo.addEventListener('click', function () {
+    document.getElementById('sample-btn').click();
+  });
+})();
+</script>
+<footer><p class="disclaimer">Independent project. Not affiliated with or endorsed by Harley-Davidson, S&S Cycle, Keihin, or Clymer. All trademarks belong to their owners.</p></footer>
 </body>
 </html>
